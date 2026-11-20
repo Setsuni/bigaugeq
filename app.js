@@ -39,7 +39,7 @@ function storageSet(key, value) {
 
 function defaultSettings() {
     return {
-        classCode: 'SHD', level: 85, eraCap: 85, andOlder: true, myClassOnly: true, includeEvents: false, ownedOnly: false, caps: {},
+        classCode: 'SHD', level: 85, eraCap: 85, andOlder: true, myClassOnly: true, includeEvents: false, ownedOnly: false, feetAc: false, caps: {},
         weights: {}, shieldAc: null, ...classSympathetic('SHD'), ...classBow('SHD'),
     };
 }
@@ -598,6 +598,7 @@ function renderSettings() {
     $('myClassOnly').checked = settings.myClassOnly;
     $('includeEvents').checked = settings.includeEvents;
     $('ownedOnly').checked = settings.ownedOnly;
+    $('feetAc').checked = settings.feetAc;
     $('shieldAc').value = settings.shieldAc ?? '';
     if (!hasWeights()) $('weightsPanel').open = true;
     weightRows = Object.entries(settings.weights).map(([stat, worth]) => ({ stat, worth, cap: settings.caps?.[stat] ?? null }));
@@ -741,7 +742,7 @@ function wireSettings() {
     });
     $('level').addEventListener('change', () => { settings.level = Number($('level').value) || 1; changed(); });
     $('era').addEventListener('change', () => { settings.eraCap = Number($('era').value); changed(); });
-    for (const id of ['andOlder', 'myClassOnly', 'includeEvents', 'ownedOnly']) {
+    for (const id of ['andOlder', 'myClassOnly', 'includeEvents', 'ownedOnly', 'feetAc']) {
         $(id).addEventListener('change', () => { settings[id] = $(id).checked; changed(); });
     }
     $('shieldAc').addEventListener('change', () => {

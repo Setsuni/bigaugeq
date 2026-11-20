@@ -16,6 +16,7 @@ export const WORN_SLOTS = [
 ];
 const PRIMARY_SLOT = 13;
 const SECONDARY_SLOT = 14;
+const FEET_SLOT = 19;
 const LAST_AUG_SLOT = 20;
 
 export const STATS = [
@@ -398,6 +399,7 @@ export class Optimizer {
         }
         this.assign(targets, settings);
         if (room) this.settleCaps(targets, settings);
+        if (settings.feetAc) this.feetAc(targets, settings);
 
         // Where each new aug comes from: a spare copy in your bags, then one taken out of a slot that's
         // getting something else (lore augs always come from where they're worn), otherwise it's farmed.
@@ -479,6 +481,33 @@ export class Optimizer {
         for (const socket of targets) {
             rescore(socket);
             socket.options.sort(compareOptions);
+        }
+    }
+
+    // Some classes hit harder with more AC on their boots. Swaps chosen augs between stat sockets so Feet
+    // holds the highest-AC ones; the same augs are used, so totals and caps don't change.
+    feetAc(targets, settings) {
+        const statSocket = (socket) => !socket.profile || (socket.profile === 'bow' && !settings.bowDamage);
+        const fits = (option, socket) => !option || (option.aug.t
+            && hasBit(option.aug.t, socket.augType - 1) && hasBit(option.aug.sl, socket.slot) && gearFits(option.aug.r, socket));
+        const optionFor = (socket, option) => {
+            if (!option) return null;
+            const found = socket.options.find((candidate) => candidate.aug.id === option.aug.id);
+            if (found) return found;
+            const made = { aug: option.aug, score: Optimizer.score(option.aug, this.weightsFor(socket.profile, settings), socket.room),
+                tb: Optimizer.tiebreak(option.aug, settings, socket.room) };
+            if (settings.copies) made.key = option.aug.k || `id:${option.aug.id}`;
+            return made;
+        };
+        const others = targets.filter((socket) => socket.slot !== FEET_SLOT && statSocket(socket));
+        for (const feet of targets.filter((socket) => socket.slot === FEET_SLOT && statSocket(socket))) {
+            let best = null;
+            for (const other of others) {
+                if (statOf(other.choice?.aug, 'ac') <= statOf((best || feet).choice?.aug, 'ac')) continue;
+                if (fits(other.choice, feet) && fits(feet.choice, other)) best = other;
+            }
+            if (!best) continue;
+            [feet.choice, best.choice] = [optionFor(feet, best.choice), optionFor(best, feet.choice)];
         }
     }
 
