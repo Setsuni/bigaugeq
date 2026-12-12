@@ -25,6 +25,8 @@ let characterKey = '';
 let characters = {};
 let ignored = new Set();
 let result = null;
+// Owned-only plan for Swap Plan's "do now" steps; null when owned-only is already on
+let nowResult = null;
 let gearStats = null;
 let weightRows = [];
 const expanded = new Set();
@@ -337,25 +339,37 @@ function stepHtml(step) {
     return `<li><strong>${escapeHtml(step.socket.slotName)}</strong>: ${what} ${gain}</li>`;
 }
 
-function planTab() {
-    if (!result) return '<p class="muted">Load your inventory file first.</p>';
-    const { chains, simple } = Optimizer.swapPlan(result.sockets);
+function planSteps(sockets, owned) {
+    const { chains, simple } = Optimizer.swapPlan(sockets);
+    if (!chains.length && !simple.length) return '<p class="muted">Nothing to change.</p>';
     const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
     const chainHtml = chains.map((chain, index) => `
         <div class="chain">
-            <h3>Chain ${index + 1}: ${gainHtml(chain.net)}${chain.isCycle ? ' <span class="muted">(swap)</span>' : ''}</h3>
-            <p class="muted">${count(chain.distillers, 'distiller')}, ${count(chain.farm, 'aug')} to farm${chain.net < SMALL_CHAIN_GAIN ? ' - <span class="warn">small gain for the work</span>' : ''}</p>
+            <h5>Chain ${index + 1}: ${gainHtml(chain.net)}${chain.isCycle ? ' <span class="muted">(swap)</span>' : ''}</h5>
+            <p class="muted">${count(chain.distillers, 'distiller')}${owned ? '' : `, ${count(chain.farm, 'aug')} to farm`}${chain.net < SMALL_CHAIN_GAIN ? ' - <span class="warn">small gain for the work</span>' : ''}</p>
             <ol>${chain.steps.map(stepHtml).join('')}</ol>
         </div>`).join('');
     const simpleRows = simple.map((step) => `<tr><td>${escapeHtml(step.socket.slotName)} <span class="muted">type ${step.socket.augType}</span></td>
         <td>${step.aug ? augLink(step.aug) : '-'}</td><td>${step.aug ? (step.owned ? escapeHtml(ownedText(step.owned)) : '<span class="warn">Farm</span>') : ''}</td>
         <td class="num">${gainHtml(step.gain, unitFor(step.socket))}</td></tr>`).join('');
-    return `<p class="muted">The same changes as the Optimizer, as steps. When an aug moves to another slot it sets off a chain of swaps, so each chain shows its net gain.
-        Every slot whose aug comes out uses a distiller.</p>
-        <h3>Moves</h3>${chainHtml || '<p class="muted">No moves; every change is a simple upgrade.</p>'}
-        <h3>Simple upgrades</h3>
+    return `<h4>Moves</h4>${chainHtml || '<p class="muted">No moves; every change is a simple upgrade.</p>'}
+        <h4>Simple upgrades</h4>
         ${simpleRows ? `<table><thead><tr><th>Slot</th><th>Aug</th><th>Get it from</th><th class="num">Gain</th></tr></thead><tbody>${simpleRows}</tbody></table>`
             : '<p class="muted">None.</p>'}`;
+}
+
+function planTab() {
+    if (!result) return '<p class="muted">Load your inventory file first.</p>';
+    const intro = `<p class="muted">Changes as steps. When an aug moves to another slot it sets off a chain of swaps, so each chain shows its net gain.
+        Every slot whose aug comes out uses a distiller.</p>`;
+    if (!nowResult) return `${intro}<h3 class="good">With augs you already have</h3>${planSteps(result.sockets, true)}`;
+    return `${intro}
+        <h3 class="good">Do now: augs you already have</h3>
+        <p class="muted">The best you can do today from your bags, bank and depot and the augs you wear, while you farm the rest.</p>
+        ${planSteps(nowResult.sockets, true)}
+        <h3>Full plan: the Optimizer's changes</h3>
+        <p class="muted">The best augs in your era, including ones to farm. Do it after the steps above, and re-load your inventory as you go.</p>
+        ${planSteps(result.sockets, false)}`;
 }
 
 // ---------- to farm tab ----------
@@ -669,6 +683,7 @@ function renderTabs() {
 
 function recompute() {
     result = inventory ? optimizer.optimize(inventory, runSettings()) : null;
+    nowResult = inventory && !settings.ownedOnly ? optimizer.optimize(inventory, { ...runSettings(), ownedOnly: true }) : null;
     renderTabs();
     $('characters').innerHTML = charactersHtml();
     if ($('searchResults').innerHTML) runSearch();
